@@ -216,6 +216,15 @@ button.linkish:hover{text-decoration:underline}
   .proster{list-style:none;display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px;padding:0}
   .printonly,.printonly *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   .printonly .pl{color:#000}
+  /* long names wrap inside their pill instead of pushing scores/standings off the page */
+  #printall .pl,#printres .pl{white-space:normal;max-width:100%;align-items:flex-start;border-radius:9px}
+  #printall .pl>span:last-child,#printres .pl>span:last-child{overflow-wrap:break-word;min-width:0}
+  #printres .stand td,#printres .stand th{padding:4px 3px}
+  #printres .stand th.n{white-space:normal;font-size:8pt;line-height:1.2}
+  #printres .stand td.n,#printres .stand .rk{white-space:nowrap}
+  #printall .pd,#printres .pd{margin-top:.35em}
+  #printres .side .pl{white-space:normal}
+  #printall td:first-child,#printall td:nth-child(2){white-space:nowrap}
   #printall table{width:100%;border-collapse:collapse}
   #printall th{border-bottom:1.5pt solid #000;color:#000;font-size:9pt;padding:4px;text-align:left}
   #printall td{border-bottom:.5pt solid #999;padding:5px 4px;color:#000}
@@ -244,7 +253,7 @@ button.linkish:hover{text-decoration:underline}
     <div class="meta">
       <button id="print-all" class="noprint" title="Razporedi vseh potrjenih skupin, za obešanje pred tekmami">Natisni razpored</button>
       <button id="print-res" class="noprint" title="Razpored, rezultati in lestvica vseh potrjenih skupin, kot na zaslonu">Natisni rezultate</button>
-      <button id="t-backup" data-view="backup" title="Kopiraj ali naloži podatke turnirja">Varnostna kopija</button>
+      <button id="t-backup" data-view="backup" title="Shrani, naloži ali izbriši podatke turnirja">Podatki</button>
     </div>
   </header>
   <div class="net" aria-hidden="true"></div>
@@ -603,14 +612,13 @@ function renderPrintAll(){
       const sc=(validScore(m.sa)&&validScore(m.sb))?`${esc(m.sa)} : ${esc(m.sb)}`:'____ : ____';
       return `<tr class="${first&&m.slot>0?'ps':''}"><td>${first?fmt(slotStart(g,m.slot)):''}</td><td>Igrišče ${esc(fieldName(g,m.field))}</td><td>${m.a.map(n).join(' &amp; ')}</td><td class="pv">vs</td><td>${m.b.map(n).join(' &amp; ')}</td><td class="pr">${sc}</td></tr>`}).join('');
     const byes=g.byes.map(b=>`<p>${b.map(i=>esc(g.players[i])).join(' &amp; ')} ${g.byeWin?'dobita zmago brez igre':'imata prost krog'} (liho število parov).</p>`).join('');
-    const st=hasScores(g)?`<h3>Lestvica</h3><table><thead><tr><th>#</th><th>${iv?'Igralec':'Par'}</th><th>Tč. zmag</th><th>Z</th><th>N</th><th>Točke</th></tr></thead><tbody>${computeStandings(g).map(r=>`<tr><td>${r.rank}</td><td>${chip(r.i,r.name)}</td><td>${r.wp}</td><td>${r.w}</td><td>${r.d}</td><td>${r.pf}</td></tr>`).join('')}</tbody></table>`:'';
     return `<section class="pg"><div class="ph">${esc(state.title)}${d?' &middot; '+d:''}</div>
       <h2>${esc(g.name)}</h2>
       <p class="pm">${fmt(toMin(g.start))} &ndash; ${fmt(end)} &middot; ${courts} &middot; ${iv?'Menjava soigralcev':'Stalni pari'} &middot; tekma ${g.matchMin} min + odmor ${g.breakMin} min</p>
       <ul class="proster">${g.players.map((x,i)=>`<li>${chip(i,x)}</li>`).join('')}</ul>${byes}
       ${(g.notes||'').trim()?`<div class="pnote">${notesHtml(g)}</div>`:''}
       <table><thead><tr><th>Ura</th><th>Igrišče</th><th colspan="3">Tekma</th><th>Rezultat</th></tr></thead><tbody>${rows}</tbody></table>
-      <p class="pm">Zmaga največ točk zmag (zmaga = 1, neodločeno = &frac12;). Ob enakosti odločajo skupne točke.</p>${st}</section>`;
+      <p class="pm">Zmaga največ točk zmag (zmaga = 1, neodločeno = &frac12;). Ob enakosti odločajo skupne točke.</p></section>`;
   }).join('');
 }
 function dayNotesBlock(){
@@ -677,11 +685,11 @@ function renderOverview(forPrint){
 }
 function renderBackup(){
   const embedded=window.self!==window.top;
-  return `<h2>Varnostna kopija</h2>
+  return `<h2>Podatki turnirja</h2>
   <p class="hint" style="margin:0">Shrani celoten turnir (skupine, razporede, rezultate in obvestila) v datoteko, ali ga naloži iz shranjene datoteke. Nalaganje zamenja vse trenutne podatke.</p>
   ${embedded?`<div class="note warn">Shranjevanje v datoteko deluje samo, ko stran odpreš na svojem računalniku (index.html).</div>`:''}
   ${flash?`<div class="note ${flash.startsWith('Kopija')||flash.startsWith('Shranjeno')?'':'err'}">${esc(flash)}</div>`:''}
-  <div class="row"><button class="primary" data-act="save-file" ${embedded?'disabled':''}>Shrani v datoteko</button><button data-act="ask-load">Naloži iz datoteke</button><input id="bk-file" type="file" accept=".txt,.json,text/plain,application/json" hidden><span class="spacer"></span><button class="danger" data-act="ask-reset">Začni znova s primerom</button></div>`;
+  <div class="row"><button class="primary" data-act="save-file" ${embedded?'disabled':''}>Shrani v datoteko</button><button data-act="ask-load">Naloži iz datoteke</button><input id="bk-file" type="file" accept=".txt,.json,text/plain,application/json" hidden><span class="spacer"></span><button class="danger" data-act="ask-new">Nov prazen turnir</button><button class="danger" data-act="ask-reset">Začni znova s primerom</button></div>`;
 }
 
 // ---------- events ----------
@@ -710,6 +718,9 @@ document.addEventListener('click',ev=>{
   if(act==='ask-delete'&&g){showModal(`<h3>Izbriši skupino ${esc(g.name||'')}?</h3><p>Skupina, njeni igralci, razpored in rezultati bodo izbrisani. Tega ni mogoče razveljaviti.</p><div class="row"><span class="spacer"></span><button data-act="modal-close">Prekliči</button><button class="primary danger-fill" data-act="do-delete">Izbriši skupino</button></div>`);return}
   if(act==='do-delete'){$('modal').hidden=true;state.groups=state.groups.filter(x=>x.id!==state.view);state.view=state.groups[0]?.id||'overview';flash='';save();return render()}
   if(act==='do-generate'){if(g) return runGenerate(g); $('modal').hidden=true; return}
+  if(act==='ask-new'){showModal(`<h3>Začni nov prazen turnir?</h3><p>To bo izbrisalo trenutni turnir: vse skupine, razporede, rezultate in obvestila. Če jih želiš obdržati, najprej klikni <b>Shrani v datoteko</b>.</p><div class="row"><span class="spacer"></span><button data-act="modal-close">Prekliči</button><button class="primary danger-fill" data-act="do-new">Izbriši vse</button></div>`);return}
+  if(act==='do-new'){$('modal').hidden=true;const d=new Date(),pad=x=>String(x).padStart(2,'0');const g1=newGroup('Skupina 1','individual');
+    state={title:'Nov turnir',date:d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()),view:g1.id,groups:[g1],notes:''};flash='';noteOpen=false;editingTitle=false;save();return render()}
   if(act==='do-load'){$('modal').hidden=true;$('bk-file').click();return}
   if(act==='do-reset'){$('modal').hidden=true;state=sample();flash='Kopija naložena: primer turnirja 29.11.26.';noteOpen=false;save();return render()}
   if(act==='modal-close'||act==='modal-ov'){$('modal').hidden=true;if(act==='modal-ov'){state.view='overview';noteOpen=false;save();render()}return}
