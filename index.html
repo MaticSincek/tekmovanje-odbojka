@@ -188,7 +188,8 @@ button.linkish:hover{text-decoration:underline}
 .state.edit{background:var(--sun-soft);color:var(--ink);border:1px solid var(--sun)}
 .state.done{background:var(--accent-soft);color:var(--accent);border:1px solid var(--accent)}
 @media print{
-  @page{margin:14mm}
+  /* Defining the page margin boxes stops Chrome/Edge from printing their own URL/date/title header and footer */
+  @page{margin:14mm;@top-left{content:""}@bottom-right{content:counter(page) " / " counter(pages);font:9pt "Barlow",system-ui,sans-serif;color:#666}}
   .wrap{display:none!important}
   body{background:#fff!important;color:#000!important}
   .printonly{display:block!important;font-family:var(--body);color:#000;font-size:11pt}
