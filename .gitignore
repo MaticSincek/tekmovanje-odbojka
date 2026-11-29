@@ -1,0 +1,4 @@
+# Real tournament data (player names) stays on this computer
+turnir-*.txt
+# Local tool settings
+.claude/
