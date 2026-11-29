@@ -578,7 +578,7 @@ function renderLocked(g,ro){
   ${flash&&!ro?`<div class="note err">${esc(flash)}</div>`:''}
   <div class="cols">
     <section style="min-width:0"><h3 style="margin-bottom:6px">Razpored</h3>
-      ${ro?((g.notes||'').trim()?`<div class="note notes"><div>${notesHtml(g)}</div></div>`:''):noteOpen?`<div class="notes-edit">${notesField(g)}<div class="row"><button class="primary" data-act="note-done">Končano</button></div></div>`
+      ${ro?'':noteOpen?`<div class="notes-edit">${notesField(g)}<div class="row"><button class="primary" data-act="note-done">Končano</button></div></div>`
         :(g.notes||'').trim()?`<div class="note notes"><div>${notesHtml(g)}</div><button class="linkish" data-act="note-edit">Uredi obvestilo</button></div>`
         :`<button class="linkish addnote" data-act="note-edit">+ Dodaj obvestilo za igralce</button>`}
       <div class="tablewrap"><table><thead><tr><th>Ura</th><th>Igrišče</th><th>Tekma</th><th>Rezultat</th></tr></thead><tbody>${byeRows}${rows}</tbody></table></div>
