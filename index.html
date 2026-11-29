@@ -39,7 +39,6 @@ button.primary{background:var(--accent);color:var(--accent-ink);border-color:var
 button.primary:hover{filter:brightness(1.08)}
 button.danger{color:var(--danger)}
 button.danger-fill{background:var(--danger)!important;border-color:var(--danger)!important;color:#fff!important}
-button.danger.armed{background:var(--danger);color:#fff;border-color:var(--danger)}
 button:disabled{opacity:.5;cursor:not-allowed}
 
 /* header */
@@ -182,6 +181,36 @@ button.linkish:hover{text-decoration:underline}
 .busy{display:flex;align-items:center;gap:12px}
 .spin{width:22px;height:22px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--accent);animation:spin .8s linear infinite;flex:none}
 @keyframes spin{to{transform:rotate(360deg)}}
+.checks{border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.checks>summary{cursor:pointer;display:flex;align-items:center;gap:10px;list-style-position:inside}
+.checks>summary{list-style:none}
+.checks>summary::-webkit-details-marker{display:none}
+.checks>summary::before{content:'▸';color:var(--muted);font-size:14px;display:inline-block;transition:transform .15s}
+.checks[open]>summary::before{transform:rotate(90deg)}
+.ck-title{font-family:var(--display);font-weight:700;font-size:16px;color:var(--ink)}
+.ck-sum{font-size:13px;font-weight:600}
+.ck-sum.ok{color:var(--win)}
+.ck-sum.bad{color:var(--danger)}
+.checks.has-bad{border-color:var(--danger)}
+.mx-title{font-family:var(--display);font-size:15px;margin:6px 0 0}
+.checks ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px;font-size:14px}
+.ck{display:flex;gap:8px;align-items:baseline}
+.ck-i{font-weight:800;width:1em;flex:none;text-align:center}
+.ck.ok .ck-i{color:var(--win)}
+.ck.bad{color:var(--danger);font-weight:600}
+.ck.info{color:var(--muted)}
+.mx summary{cursor:pointer;font-weight:600;color:var(--accent)}
+.mx[open] summary{margin-bottom:6px}
+.mx-t{font-size:12px;width:auto}
+.mx-t th,.mx-t td{padding:3px 5px;text-align:center;border-bottom:1px solid var(--line);white-space:nowrap}
+.mx-t th.mx-name{text-align:left;font-weight:500;text-transform:none;letter-spacing:0;color:var(--ink);font-size:12px}
+.mx-num{display:inline-block;width:1.4em;color:var(--muted);font-variant-numeric:tabular-nums}
+.mx-h{font-size:11px}
+.mx-h .pd{display:inline-block;margin-right:2px;vertical-align:middle}
+.mx-self{color:var(--line)}
+.mx-bad{background:var(--danger-soft);color:var(--danger);font-weight:700}
+.tab-bad{display:inline-grid;place-items:center;width:17px;height:17px;border-radius:50%;background:var(--danger);color:#fff;font-size:11px;font-weight:800}
+.ok-note{background:color-mix(in srgb,var(--win) 10%,transparent);color:var(--ink)}
 .modal-warn{color:var(--danger);font-weight:600}
 .note.keep{background:color-mix(in srgb,var(--win) 10%,transparent);color:var(--ink)}
 .state{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;border-radius:999px;padding:3px 10px}
@@ -416,39 +445,46 @@ function sample(){return JSON.parse(JSON.stringify(SAMPLE))}
 function load(){try{const s=JSON.parse(localStorage.getItem(LS));if(s&&Array.isArray(s.groups))return s}catch(e){}return null}
 function save(){try{localStorage.setItem(LS,JSON.stringify(state))}catch(e){}}
 let state=load()||sample();
+let mxOpen=false; // "Kdo s kom" table stays open across redraws
 let noteOpen=false; // notes editor open on a finalised group
-let armed=null; // id of a two-step button currently waiting for its second click
 let flash='';
 
 function seedOf(g,n){return hashStr(g.mode+'|'+n+'|'+g.fields+'|'+(g.shuffle||0))}
 function prevScored(g){return g.prev?g.prev.matches.filter(m=>m.sa!==''||m.sb!=='').length:0}
 // Scores survive a re-confirm when the draw is identical (same format, player count, court count, shuffle)
 // and the player list was only corrected, not reordered or replaced.
-function willKeep(g){
+// Nothing that affects the draw changed: same format, same number of players and courts,
+// and the player list was only corrected (not reordered or replaced).
+function sameDraw(g){
   const pv=g.prev; if(!pv||!pv.matches.length) return false;
   const units=lines(g.playersText), n=units.length; if(n!==pv.players.length||g.mode!==pv.mode) return false;
   const cs=courtsOf(g), fields=(cs.length===2&&!canTwo(g))?1:cs.length;
-  if(hashStr(g.mode+'|'+n+'|'+fields+'|'+(g.shuffle||0))!==pv.seed) return false;
+  if(fields!==pv.fields) return false;
   const same=units.filter((u,i)=>u===pv.players[i]).length;
   const sorted=a=>a.slice().sort().join('\n');
   if(same<n&&sorted(units)===sorted(pv.players)) return false; // reordered
   return same>=n-2;
 }
+// The previous schedule passes Preverjanje (a broken one gets rebuilt instead of kept).
+function prevOk(g){const pv=g.prev; return !!pv&&!auditGroup({mode:pv.mode,players:pv.players,matches:pv.matches,byes:pv.byes||[]}).checks.some(c=>!c.ok&&!c.info)}
+// Saving keeps the existing schedule (and its scores) exactly as it is.
+function willKeep(g){return sameDraw(g)&&prevOk(g)}
 function generate(g){
   const units=lines(g.playersText);
   const min=g.mode==='individual'?4:2;
   if(units.length<min) return `Najprej dodaj vsaj ${min} ${g.mode==='individual'?'igralce':'para'}.`;
   if(new Set(units.map(u=>u.toLowerCase())).size!==units.length) return 'Dve imeni sta enaki. Vsako ime mora biti drugačno.';
   g.matchMin=Math.max(1,Math.round(Number(g.matchMin))||1); g.breakMin=Math.max(1,Math.round(Number(g.breakMin))||1);
-  const keep=willKeep(g), old=keep?g.prev.matches:[];
+  const keep=willKeep(g);
   const cs=courtsOf(g); setCourts(g,cs.length===2&&!canTwo(g)?[cs[0]]:cs);
+  if(keep){const pv=g.prev; g.players=units; g.matches=pv.matches; g.byes=pv.byes||[]; g.seed=pv.seed; g.locked=true; delete g.prev; return ''}
   const seed=seedOf(g,units.length);
   rand=mulberry32(seed);
   const gen=g.mode==='individual'?genIndividual(units.length):genPairs(units.length);
   const ordered=orderMatches(gen.matches,units.length,g.fields,g.fields===2?(units.length>10?60:150):400);
   rand=Math.random;
   g.players=units; g.byes=gen.byes; g.locked=true; g.seed=seed;
-  g.matches=ordered.map((m,i)=>({id:uid(),a:m.a,b:m.b,slot:m.slot,field:m.field,sa:old[i]?old[i].sa:'',sb:old[i]?old[i].sb:''}));
+  g.matches=ordered.map((m,i)=>({id:uid(),a:m.a,b:m.b,slot:m.slot,field:m.field,sa:'',sb:''}));
   delete g.prev;
   return '';
 }
@@ -479,7 +515,7 @@ const $=id=>document.getElementById(id);
 function render(){
   renderTitle(); $('t-date').value=state.date;
   $('print-all').hidden=$('print-res').hidden=window.self!==window.top;
-  const tabs=state.groups.map(g=>`<button class="tab" role="tab" aria-selected="${state.view===g.id}" data-view="${g.id}"><span class="dot ${g.locked?'on':''}"></span>${esc(g.name||'Brez imena')}</button>`).join('');
+  const tabs=state.groups.map(g=>`<button class="tab" role="tab" aria-selected="${state.view===g.id}" data-view="${g.id}"><span class="dot ${g.locked?'on':''}"></span>${esc(g.name||'Brez imena')}${groupProblems(g)?'<span class="tab-bad" title="Razpored ima napake">!</span>':''}</button>`).join('');
   $('tabs').innerHTML=`<div class="tab-groups">${tabs}<button class="tab ghost" data-act="add-group">+ Skupina</button></div>`+
     `<button class="tab tab-right" role="tab" aria-selected="${state.view==='overview'}" data-view="overview">Pregled dneva</button>`;
   $('t-backup').classList.toggle('on',state.view==='backup');
@@ -500,10 +536,6 @@ function renderTitle(){
 function finishTitle(save_){
   if(save_){const v=$('t-title').value.trim(); if(v){state.title=v;save()}}
   editingTitle=false; renderTitle();
-}
-function twoStep(id,label,confirmLabel,cls){
-  const on=armed===id;
-  return `<button class="${cls||'danger'} ${on?'armed':''}" data-two="${id}">${on?confirmLabel:label}</button>`;
 }
 function courtsField(g){
   const c=courtsOf(g), two=canTwo(g), iv=g.mode==='individual';
@@ -576,6 +608,7 @@ function renderLocked(g,ro){
     <button data-act="unlock">Uredi skupino</button>`}
   </div>
   ${flash&&!ro?`<div class="note err">${esc(flash)}</div>`:''}
+  ${!ro&&groupProblems(g)?`<div class="note err"><b>Razpored te skupine ima napake (${groupProblems(g)}).</b> Podrobnosti so v <b>Preverjanje</b> na desni. Tiskanje je onemogočeno. Popraviš jih s <b>Premešaj</b> ali z <b>Uredi skupino</b> → <b>Potrdi in ustvari razpored</b>.</div>`:''}
   <div class="cols">
     <section style="min-width:0"><h3 style="margin-bottom:6px">Razpored</h3>
       ${ro?'':noteOpen?`<div class="notes-edit">${notesField(g)}<div class="row"><button class="primary" data-act="note-done">Končano</button></div></div>`
@@ -590,9 +623,74 @@ function renderLocked(g,ro){
         <div><dt class="label">Način</dt><dd>${iv?'Menjava soigralcev':'Stalni pari'}</dd></div>
         <div><dt class="label">Trajanje</dt><dd>tekma ${g.matchMin} min + odmor ${g.breakMin} min</dd></div>
       </dl>
+      ${ro?'':renderChecks(g)}
       <div><h3 style="margin-bottom:6px">Lestvica</h3><div ${ro?'':'id="stand"'} class="tablewrap">${renderStandings(g)}</div>
       <p class="hint">Tč. zmag = zmage + ½ za vsako neodločeno tekmo. Zmaga največ točk zmag; ob enakosti odločajo skupne točke. Enake točke zmag in enake točke pomenijo isto mesto.</p></div></section>
   </div>`;
+}
+// ---------- fairness check, computed from the actual schedule ----------
+function auditGroup(g){
+  const n=g.players.length, iv=g.mode==='individual';
+  const P=Array.from({length:n},()=>new Array(n).fill(0)), O=Array.from({length:n},()=>new Array(n).fill(0));
+  const games=new Array(n).fill(0), bySlot={};
+  let clash=false;
+  for(const m of g.matches){
+    const all=m.a.concat(m.b);
+    const set=bySlot[m.slot]||(bySlot[m.slot]=new Set());
+    for(const x of all){ if(set.has(x)) clash=true; set.add(x); games[x]++ }
+    for(const side of [m.a,m.b]) if(side.length===2){P[side[0]][side[1]]++;P[side[1]][side[0]]++}
+    for(const x of m.a)for(const y of m.b){O[x][y]++;O[y][x]++}
+  }
+  const byeOf=new Array(n).fill(0);
+  if(iv) for(const b of g.byes){P[b[0]][b[1]]+=0; byeOf[b[0]]++; byeOf[b[1]]++}
+  const isBye=(i,j)=>g.byes.some(b=>(b[0]===i&&b[1]===j)||(b[0]===j&&b[1]===i));
+  const pairs=[];for(let i=0;i<n;i++)for(let j=i+1;j<n;j++)pairs.push([i,j]);
+  const oc=pairs.map(([i,j])=>O[i][j]);
+  const omin=Math.min(...oc), omax=Math.max(...oc);
+  const avg=oc.reduce((s,x)=>s+x,0)/(oc.length||1);
+  const hi=Math.ceil(avg)+1, needMeet=avg>=1;
+  const oppBad=(i,j)=>O[i][j]>hi||(needMeet&&O[i][j]===0);
+  const partnerBad=(i,j)=>iv&&(P[i][j]+(isBye(i,j)?1:0))!==1;
+  const slots=Object.keys(bySlot).map(Number).sort((a,b)=>a-b);
+  let maxRun=0;
+  for(let x=0;x<n;x++){let run=0,prev=null;for(const s of slots){if(bySlot[s].has(x)){run=(prev===s-1)?run+1:1;prev=s;maxRun=Math.max(maxRun,run)}}}
+  const checks=[];
+  if(iv){
+    const bad=pairs.filter(([i,j])=>partnerBad(i,j)).length;
+    checks.push({ok:!bad,text:bad?'Nekateri pari igrajo skupaj večkrat ali nikoli (parov: '+bad+')':'Vsak je z vsakim v paru natanko 1×'+(g.byes.length?' (vključno s prostim krogom)':'')});
+  }else{
+    const bad=pairs.filter(([i,j])=>O[i][j]!==1).length;
+    checks.push({ok:!bad,text:bad?'Nekateri pari se srečajo večkrat ali nikoli (parov: '+bad+')':'Vsak par igra z vsakim drugim parom natanko 1×'});
+  }
+  if(iv){
+    const badO=pairs.filter(([i,j])=>oppBad(i,j)).length;
+    checks.push({ok:!badO,text:'Nasprotniki: vsak z vsakim '+(omin===omax?omax+'×':omin+'–'+omax+'×')+(badO?' (neenakomerno pri parih: '+badO+')':'')});
+  }
+  const exp=i=>iv?(n-1-(byeOf[i]?1:0)):(n-1);
+  const wrongGames=games.filter((c,i)=>c!==exp(i)).length;
+  const gmin=Math.min(...games), gmax=Math.max(...games);
+  checks.push({ok:!wrongGames,text:wrongGames?'Število tekem ni pravilno (igralcev: '+wrongGames+')':(gmin===gmax?'Vsak igra '+gmax+' tekem':'Tekem na '+(iv?'igralca':'par')+': '+gmin+'–'+gmax+' (par s prostim krogom ima 1 tekmo manj + zmago)')});
+  checks.push({ok:!clash,text:clash?'Nekdo je razporejen na dve tekmi hkrati':'Nihče ne igra dveh tekem hkrati'});
+  checks.push({info:true,text:'Največ zaporednih tekem: '+maxRun});
+  return {checks,P,O,n,iv,isBye,oppBad,partnerBad};
+}
+function groupProblems(g){return g.locked&&g.matches.length?auditGroup(g).checks.filter(c=>!c.ok&&!c.info).length:0}
+function problemGroups(){return state.groups.filter(g=>groupProblems(g))}
+function renderChecks(g){
+  const a=auditGroup(g), allOk=a.checks.every(c=>c.ok||c.info);
+  const li=a.checks.map(c=>'<li class="ck '+(c.info?'info':c.ok?'ok':'bad')+'"><span class="ck-i">'+(c.info?'•':c.ok?'✓':'✗')+'</span>'+esc(c.text)+'</li>').join('');
+  const n=a.n, head='<th></th>'+g.players.map((x,i)=>'<th class="mx-h" title="'+esc(x)+'"><span class="pd" style="--c:'+pcol(i)+'"></span>'+(i+1)+'</th>').join('');
+  const rows=g.players.map((x,i)=>'<tr><th class="mx-name"><span class="mx-num">'+(i+1)+'</span>'+chip(i,x)+'</th>'+g.players.map((y,j)=>{
+    if(i===j) return '<td class="mx-self">–</td>';
+    const bad=a.partnerBad(i,j)||a.oppBad(i,j);
+    const tip=esc(x)+' & '+esc(y)+': '+(a.iv?'skupaj '+a.P[i][j]+(a.isBye(i,j)?' (+prost krog)':'')+', ':'')+'proti '+a.O[i][j];
+    const val=a.iv?((a.isBye(i,j)?'P':a.P[i][j])+' / '+a.O[i][j]):a.O[i][j];
+    return '<td class="'+(bad?'mx-bad':'')+'" title="'+tip+'">'+val+'</td>'}).join('')+'</tr>').join('');
+  const bad=a.checks.filter(c=>!c.ok&&!c.info).length;
+  const status=bad?'<span class="ck-sum bad">✗ težav: '+bad+'</span>':'<span class="ck-sum ok">✓ vse v redu</span>';
+  return '<details class="checks mx '+(allOk?'all-ok':'has-bad')+'"'+(mxOpen?' open':'')+'><summary><span class="ck-title">Preverjanje</span>'+status+'</summary><ul>'+li+'</ul>'+
+    '<h4 class="mx-title">Kdo s kom</h4><p class="hint">'+(a.iv?'Vsaka celica: <b>skupaj / proti</b> (P = prost krog namesto skupne tekme). Rdeče so neobičajne vrednosti.':'Vsaka celica: kolikokrat sta para igrala drug proti drugemu.')+'</p>'+
+    '<div class="tablewrap"><table class="mx-t"><thead><tr>'+head+'</tr></thead><tbody>'+rows+'</tbody></table></div></details>';
 }
 function renderStandings(g){
   const rows=computeStandings(g);
@@ -669,7 +767,7 @@ function renderOverview(forPrint){
   const col=c=>blocks.filter(x=>x.f===c).map(x=>{
     const n=x.g.matches.filter(m=>fieldName(x.g,m.field)===c).length;
     return `<button class="tl-block ${x.clash?'clash':''}" data-view="${x.g.id}" style="--c:${pcol(x.gi)};top:${(x.s-t0)*PX}px;height:${(x.e-x.s)*PX}px">
-      <b>${esc(x.g.name)}</b>${x.clash?'<span class="clash-tag">Prekrivanje</span>':''}<span>${fmt(x.s)} – ${fmt(x.e)}</span><span class="hint">${x.g.mode==='individual'?'Menjava soigralcev':'Stalni pari'} · tekem: ${n}</span></button>`}).join('');
+      <b>${esc(x.g.name)}</b>${x.clash?'<span class="clash-tag">Prekrivanje</span>':''}${groupProblems(x.g)?'<span class="clash-tag">Napake v razporedu</span>':''}<span>${fmt(x.s)} – ${fmt(x.e)}</span><span class="hint">${x.g.mode==='individual'?'Menjava soigralcev':'Stalni pari'} · tekem: ${n}</span></button>`}).join('');
   const tt=`<div class="tablewrap"><div class="tl" style="--n:${courts.length}">
     <div class="tl-row"><div></div>${courts.map(c=>`<div class="tl-head"><span class="court">Igrišče ${esc(c)}</span></div>`).join('')}</div>
     <div class="tl-row tl-grid" style="height:${(t1-t0)*PX}px;--step:${30*PX}px">
@@ -681,6 +779,7 @@ function renderOverview(forPrint){
   return `<div class="row"><h2>Pregled dneva</h2></div>
   ${dayNotesBlock()}
   ${clashes?`<div class="note err">${CLASH_TEXT}</div>`:`<div class="note">Nobena skupina se na igriščih ne prekriva. Klikni skupino, da jo odpreš.</div>`}
+  ${(()=>{const bad=problemGroups(), n=state.groups.filter(g=>g.locked).length; return bad.length?`<div class="note err">Razpored ima napake v skupinah: <b>${bad.map(g=>esc(g.name)).join(', ')}</b>. Odpri skupino in poglej <b>Preverjanje</b>.</div>`:`<div class="note ok-note">✓ Preverjeno: razporedi vseh potrjenih skupin (${n}) so brez napak.</div>`})()}
   ${pending.length?`<p class="hint" style="margin:0">Še niso potrjene in zato niso na urniku: ${pending.join(', ')}.</p>`:''}
   ${tt}`;
 }
@@ -697,20 +796,11 @@ function renderBackup(){
 document.addEventListener('click',ev=>{
   const b=ev.target.closest('button'); if(!b) return;
   const g=state.groups.find(x=>x.id===state.view);
-  if(b.dataset.view){state.view=b.dataset.view;armed=null;flash='';noteOpen=false;save();return render()}
+  if(b.dataset.view){$('modal').hidden=true;state.view=b.dataset.view;flash='';noteOpen=false;save();return render()}
   if(b.dataset.court&&g){const k=Number(b.dataset.court);let c=courtsOf(g);
     if(c.includes(k)){if(c.length>1)c=c.filter(x=>x!==k)}
     else if(c.length<2&&canTwo(g))c.push(k); else c=[k];
     setCourts(g,c);save();return render()}
-  if(b.dataset.two){
-    const id=b.dataset.two;
-    if(armed!==id){armed=id;render();setTimeout(()=>{if(armed===id){armed=null;render()}},4000);return}
-    armed=null;
-    if(id.startsWith('del-')){state.groups=state.groups.filter(x=>x.id!==g.id);state.view=state.groups[0]?.id||'overview'}
-    else if(id.startsWith('unlock-')){g.locked=false;g.matches=[];g.byes=[]}
-    else if(id==='reset'){state=sample();flash=''}
-    save();return render();
-  }
   const act=b.dataset.act;
   if(act==='ask-load'||act==='ask-reset'){
     const load=act==='ask-load';
@@ -736,6 +826,7 @@ document.addEventListener('click',ev=>{
     let msg, danger=false;
     if(!g.prev) msg=`Za skupino <b>${esc(g.name||'')}</b> se ustvari razpored. Skupina bo nato potrjena.`;
     else if(same) msg=n?`Razpored in vpisani rezultati (tekem: ${n}) ostanejo enaki.`:`Razpored ostane enak.`;
+    else if(sameDraw(g)){danger=!!n; msg=`<span class="modal-warn">Razpored te skupine ima napake, zato se ustvari nov, pravilen razpored${n?`, vpisani rezultati (tekem: ${n}) pa bodo izbrisani`:''}.</span>`}
     else if(n){danger=true; msg=`<span class="modal-warn">Zaradi sprememb se ustvari nov razpored, zato bodo vpisani rezultati (tekem: ${n}) izbrisani.</span> Rezultati ostanejo, če spremeniš samo začetek, trajanje, igrišče (ne števila igrišč), ime skupine ali popraviš zapis imena. Za vrnitev brez sprememb klikni <b>Prekliči urejanje</b>.`}
     else msg=`<span class="modal-warn">Zaradi sprememb se ustvari nov razpored.</span>`;
     showModal(`<h3>Shrani skupino?</h3><p>${msg}</p><div class="row"><span class="spacer"></span><button data-act="modal-close">Prekliči</button><button class="primary ${danger?'danger-fill':''}" data-act="do-generate">${danger?'Izbriši rezultate in shrani':'Shrani'}</button></div>`);return}
@@ -746,6 +837,8 @@ document.addEventListener('click',ev=>{
   else if(act==='unlock'){const snap=JSON.parse(JSON.stringify(g));delete snap.prev;g.prev=snap;g.locked=false;g.matches=[];g.byes=[]}
   else if(b.id==='print-all'||b.id==='print-res'){
     if(!state.groups.some(x=>x.locked)){flash='Pred tiskanjem potrdi vsaj eno skupino.';return render()}
+    const badG=problemGroups();
+    if(badG.length){showModal(`<h3>Tiskanje ni mogoče</h3><p>Razpored ima napake v skupinah: <b>${badG.map(g=>esc(g.name)).join(', ')}</b>. Odpri skupino in poglej <b>Preverjanje</b>.</p><div class="row"><span class="spacer"></span><button class="primary" data-act="modal-close">V redu</button></div>`);return}
     if(clashCount()){showModal(`<h3>Tiskanje ni mogoče</h3><p>${CLASH_TEXT}</p><div class="row"><span class="spacer"></span><button data-act="modal-ov">Odpri pregled dneva</button><button class="primary" data-act="modal-close">V redu</button></div>`);return}
     const res=b.id==='print-res';
     document.body.dataset.print=res?'res':'sched';
@@ -798,6 +891,7 @@ document.addEventListener('input',ev=>{
 });
 document.addEventListener('keydown',ev=>{if(ev.target.id==='t-title'){if(ev.key==='Enter')finishTitle(true);else if(ev.key==='Escape')finishTitle(false)}});
 document.addEventListener('keydown',ev=>{if(ev.key==='Escape'&&!$('modal').hidden&&!$('modal').querySelector('.busy'))$('modal').hidden=true});
+document.addEventListener('toggle',ev=>{if(ev.target.classList&&ev.target.classList.contains('mx'))mxOpen=ev.target.open},true);
 document.addEventListener('change',ev=>{
   if(ev.target.id==='bk-file'&&ev.target.files[0]){const fr=new FileReader();fr.onload=()=>{
     try{const s=JSON.parse(fr.result);if(!s||!Array.isArray(s.groups))throw 0;state=s;flash='Kopija naložena.'}catch(e){flash='Ta datoteka ni veljavna kopija turnirja.'}
